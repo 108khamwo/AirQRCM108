@@ -376,7 +376,7 @@
         // PM25 layout fix: ใช้ตัวเรนเดอร์เดียวกันทั้งหน้าเว็บและไฟล์ภาพ
         // ตำแหน่งอ้างอิงจากกรอบการ์ด ไม่ขึ้นกับ CSS, DPR หรือ viewport ของ iOS
         const PM25_LAYOUT = Object.freeze({ width: 1200, gap: 12, radius: 16,
-            rankY: 0.13, nameY: 0.31, valueY: 0.61, unitY: 0.85, missingY: 0.66,
+            rankY: 0.13, nameY: 0.285, valueY: 0.61, unitY: 0.85, missingY: 0.66,
             templateY: 225, templateHeight: 840, dateX: 540, dateY: 146, dateSize: 27 });
         let promptFontsPromise = null;
         let previewRevision = 0;
@@ -466,9 +466,9 @@
                 ctx.fillStyle = colors.bg;
                 ctx.fill();
                 ctx.clip();
-                let nameRatio = item.name === 'เมืองเชียงใหม่' || item.name === 'กัลยาณิวัฒนา' ? 0.12 : item.name.length > 7 ? 0.145 : 0.17;
+                let nameRatio = item.name === 'เมืองเชียงใหม่' || item.name === 'กัลยาณิวัฒนา' ? 0.134 : item.name.length > 7 ? 0.160 : 0.188;
                 paintCenteredText(ctx, '#' + (index + 1), cx, y + size * PM25_LAYOUT.rankY, size * 0.11, 800, colors.text, size * 0.94, shadow);
-                paintCenteredText(ctx, item.name, cx, y + size * PM25_LAYOUT.nameY, size * nameRatio, 700, colors.text, size * 0.94, shadow);
+                paintCenteredText(ctx, item.name, cx, y + size * PM25_LAYOUT.nameY, size * nameRatio, 700, colors.text, size * 0.90, shadow);
                 if (missing) {
                     paintCenteredText(ctx, 'ไม่มีข้อมูล', cx, y + size * PM25_LAYOUT.missingY, size * 0.14, 700, colors.text, size * 0.94, null);
                 } else {
