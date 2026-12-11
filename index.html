@@ -234,6 +234,7 @@
                     const previewImg = document.getElementById('template-preview-img');
                     previewImg.src = event.target.result;
                     previewImg.style.display = 'block';
+                    prepareIOSImages();
                 }
                 reader.readAsDataURL(file);
             }
@@ -506,6 +507,7 @@
             // แสดงพรีวิวทันที แล้ววาดใหม่หลัง Prompt โหลดครบ
             render();
             ensurePromptFonts().then(render).catch(err => console.warn('Prompt preview:', err));
+            prepareIOSImages();
         }
 
         async function captureGridToCanvas(scaleMultiplier = 2) {
@@ -516,17 +518,87 @@
             return makeGridCanvas(data, cols, scaleMultiplier);
         }
 
+        // iOS/iPadOS: prebuild image files, then call share directly from the tap.
+        const isIOS = /iPad|iPhone|iPod/i.test(navigator.userAgent) ||
+            (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        let iosGeneration = 0;
+        let iosFiles = {};
+        let iosPending = {};
+        let iosErrors = {};
+        const saveSelectors = { grid: 'button[onclick="saveCCDCRankingImage()"]',
+            template: 'button[onclick="saveImageWithTemplate(this)"]' };
+
+        function canvasFile(canvas, filename, mime, quality) {
+            return new Promise((resolve, reject) => {
+                canvas.toBlob(blob => blob ? resolve(new File([blob], filename, {type: mime})) :
+                    reject(new Error('สร้างไฟล์ภาพไม่สำเร็จ')), mime, quality);
+            });
+        }
+        function gridFilename() { return `PM25_CCDC_GridRanking_${Date.now()}.png`; }
+        function templateFilename(dateText) {
+            return `PM25_Report_${dateText.replace(/[\s\.]/g, '_').replace(/:/g, '')}.jpg`;
+        }
+        function setIOSPreparing(kind, pending) {
+            document.querySelectorAll(saveSelectors[kind]).forEach(btn => {
+                if (!btn.dataset.saveLabel) btn.dataset.saveLabel = btn.innerHTML;
+                btn.disabled = pending;
+                btn.innerHTML = pending ? '<span class="loading-spinner" style="border-top-color:currentColor"></span><span>กำลังเตรียมรูป...</span>' : btn.dataset.saveLabel;
+            });
+        }
+        function prepareIOSImages() {
+            if (!isIOS || !currentData || !currentData.length) return;
+            const generation = ++iosGeneration;
+            const data = currentData.slice(), cols = selectedGridCols(), dateText = shortUpdateTimeStr;
+            const uploaded = document.getElementById('template-preview-img').getAttribute('src');
+            iosFiles = {}; iosErrors = {}; iosPending = {};
+            for (const kind of ['grid', 'template']) {
+                setIOSPreparing(kind, true);
+                iosPending[kind] = (async () => {
+                    await ensurePromptFonts();
+                    if (generation !== iosGeneration) return;
+                    let file;
+                    if (kind === 'grid') {
+                        file = await canvasFile(makeGridCanvas(data, cols, 2), gridFilename(), 'image/png');
+                    } else {
+                        const bg = await loadTemplateImage(uploaded);
+                        if (generation !== iosGeneration) return;
+                        file = await canvasFile(makeTemplateCanvas(bg, data, cols, dateText), templateFilename(dateText), 'image/jpeg', 1);
+                    }
+                    if (generation === iosGeneration) iosFiles[kind] = file;
+                })().catch(err => { if (generation === iosGeneration) iosErrors[kind] = err; })
+                    .finally(() => { if (generation === iosGeneration) { delete iosPending[kind]; setIOSPreparing(kind, false); } });
+            }
+        }
+        function shareIOSImage(kind) {
+            const file = iosFiles[kind];
+            if (!file) {
+                if (iosErrors[kind]) alert('เตรียมรูปไม่สำเร็จ: ' + iosErrors[kind].message + '\nระบบจะลองใหม่ เมื่อปุ่มพร้อมให้กดบันทึกอีกครั้ง');
+                else if (!currentData) { alert('กรุณารอโหลดข้อมูลให้เสร็จก่อน'); return; }
+                if (!iosPending[kind]) prepareIOSImages();
+                return;
+            }
+            const payload = { files: [file] };
+            if (typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function' || !navigator.canShare(payload)) {
+                alert('เบราว์เซอร์นี้ไม่รองรับการแชร์ไฟล์ภาพ กรุณาเปิดเว็บผ่าน Safari (HTTPS)');
+                return;
+            }
+            // No await or image generation before this call: preserve user activation.
+            navigator.share(payload).catch(err => {
+                if (err.name !== 'AbortError') alert('เปิด Share Sheet ไม่สำเร็จ กรุณากดบันทึกอีกครั้ง หรือเปิดผ่าน Safari: ' + err.message);
+            });
+        }
         async function saveCCDCRankingImage() {
+            if (isIOS) return shareIOSImage('grid');
             try {
                 const canvas = await captureGridToCanvas(2);
-                const link = document.createElement("a");
-                link.href = canvas.toDataURL("image/png");
-                link.download = `PM25_CCDC_GridRanking_${Date.now()}.png`;
+                const link = document.createElement('a');
+                link.href = canvas.toDataURL('image/png');
+                link.download = gridFilename();
                 document.body.appendChild(link);
                 link.click();
                 link.remove();
             } catch (err) {
-                alert("เกิดข้อผิดพลาด: " + err);
+                alert('เกิดข้อผิดพลาด: ' + err);
             }
         }
 
@@ -551,36 +623,24 @@
             return canvas;
         }
 
-        async function saveImageWithTemplate(btnElement) {
-            if(!currentData) { alert("กรุณารอโหลดข้อมูลให้เสร็จก่อน"); return; }
-            
-            const btn = btnElement || document.querySelector('button[onclick="saveImageWithTemplate(this)"]');
-            const originalText = btn ? btn.innerHTML : "บันทึกรูป";
-            if (btn) {
-                btn.innerHTML = `<span class="loading-spinner" style="border-top-color: white;"></span><span class="ml-2">กำลังประมวลผล...</span>`;
-                btn.disabled = true;
-            }
-
-            // ==============================================================
-            // ใช้รูปภาพปกใหม่ตามที่ส่งมาล่าสุด
-            // ==============================================================
+        let defaultTemplatePromise = null;
+        function loadTemplateImage(uploadedSrc) {
+            if (uploadedSrc && uploadedSrc.startsWith('data:')) return fetchTemplateImage(uploadedSrc);
+            if (!defaultTemplatePromise) defaultTemplatePromise = fetchTemplateImage(null).catch(err => { defaultTemplatePromise = null; throw err; });
+            return defaultTemplatePromise;
+        }
+        async function fetchTemplateImage(uploadedSrc) {
             const defaultTemplateUrl = "https://103-91-205-69.sslip.io/api/share/XgNVxsfQ_VpXISTfUO5F_5ph/file/24c59111795943cb9e75b793137de0bd?preview=true";
-
-            try {
-                const data = currentData.slice();
-                const cols = selectedGridCols();
-                const dateText = shortUpdateTimeStr;
-                await ensurePromptFonts();
-
                 let bgImgSrc = "";
-                const uploadedImg = document.getElementById('template-preview-img');
                 
-                if (uploadedImg && uploadedImg.src && uploadedImg.src.startsWith("data:")) {
-                    bgImgSrc = uploadedImg.src;
+                
+                if (uploadedSrc && uploadedSrc.startsWith("data:")) {
+                    bgImgSrc = uploadedSrc;
                 } else {
                     // ปรับลำดับ Proxy เพื่อแก้ปัญหาภาพไม่ชัดเวลาดึงอัตโนมัติ 
                     // ให้ใช้ proxy แบบดึงข้อมูลดิบ (Raw/CORS) เป็นลำดับแรกเพื่อป้องกันการโดนบีบอัดรูป
                     const proxies = [
+                        defaultTemplateUrl,
                         `https://corsproxy.io/?${encodeURIComponent(defaultTemplateUrl)}`,
                         `https://api.allorigins.win/raw?url=${encodeURIComponent(defaultTemplateUrl)}`,
                         `https://wsrv.nl/?url=${encodeURIComponent(defaultTemplateUrl)}&output=jpg&q=100`
@@ -588,9 +648,14 @@
                     let fetchSuccess = false;
                     for (let proxy of proxies) {
                         try {
-                            const res = await fetch(proxy);
-                            if (res.ok) {
-                                const blob = await res.blob();
+                            const controller = new AbortController();
+                            const timeout = setTimeout(() => controller.abort(), 8000);
+                            let res, blob;
+                            try {
+                                res = await fetch(proxy, {signal: controller.signal});
+                                if (res.ok) blob = await res.blob();
+                            } finally { clearTimeout(timeout); }
+                            if (res.ok && blob && blob.type.startsWith("image/")) {
                                 bgImgSrc = await new Promise((res, rej) => {
                                     const reader = new FileReader();
                                     reader.onloadend = () => res(reader.result);
@@ -613,18 +678,42 @@
                     bgImg.src = bgImgSrc;
                 });
 
+            return bgImg;
+        }
+
+        async function saveImageWithTemplate(btnElement) {
+            if (isIOS) return shareIOSImage('template');
+            if(!currentData) { alert("กรุณารอโหลดข้อมูลให้เสร็จก่อน"); return; }
+            
+            const btn = btnElement || document.querySelector('button[onclick="saveImageWithTemplate(this)"]');
+            const originalText = btn ? btn.innerHTML : "บันทึกรูป";
+            if (btn) {
+                btn.innerHTML = `<span class="loading-spinner" style="border-top-color: white;"></span><span class="ml-2">กำลังประมวลผล...</span>`;
+                btn.disabled = true;
+            }
+
+            // ==============================================================
+            // ใช้รูปภาพปกใหม่ตามที่ส่งมาล่าสุด
+            // ==============================================================
+
+            try {
+                const data = currentData.slice();
+                const cols = selectedGridCols();
+                const dateText = shortUpdateTimeStr;
+                await ensurePromptFonts();
+
+                const bgImg = await loadTemplateImage(document.getElementById('template-preview-img').getAttribute('src'));
+
                 // วาดลงภาพจริงโดยตรง: ใช้พิกัดเดียวกันทั้งคอมและมือถือ
                 const finalCanvas = makeTemplateCanvas(bgImg, data, cols, dateText);
 
                 const link = document.createElement("a");
                 link.href = finalCanvas.toDataURL("image/jpeg", 1.0); 
-                let fileDate = dateText.replace(/[\s\.]/g, '_').replace(/:/g, '');
-                link.download = `PM25_Report_${fileDate}.jpg`;
+                link.download = templateFilename(dateText);
                 document.body.appendChild(link);
                 link.click();
                 link.remove();
 
-                if (bgImgSrc.startsWith('blob:')) URL.revokeObjectURL(bgImgSrc);
 
             } catch (err) {
                 console.error("Save Error:", err);
