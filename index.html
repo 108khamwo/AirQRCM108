@@ -8,9 +8,6 @@
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     
-    <!-- html2canvas สำหรับ Export รูปภาพ -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-
     <!-- Google Fonts -->
     <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800;900&family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet">
     
@@ -33,6 +30,7 @@
             font-family: 'Prompt', sans-serif !important;
         }
 
+        #ccdc-grid-container canvas { display: block; width: 100%; height: auto; }
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
@@ -73,8 +71,6 @@
 </head>
 <body class="antialiased">
 
-    <!-- ส่วนบังคับโหลดฟอนต์ Prompt ล่วงหน้าเพื่อการบันทึกภาพ -->
-    <div style="font-family: 'Prompt', sans-serif; font-weight: 600; position: absolute; left: -9999px; top: -9999px; visibility: hidden;">Force Load Prompt 600</div>
 
     <!-- Main App Container -->
     <div id="appContainer" class="app-container flex flex-col gap-4 md:gap-6 px-0 md:px-0">
@@ -187,7 +183,7 @@
             <div class="bg-white custom-rounded shadow-sm border border-slate-200 relative custom-p">
                 <h3 class="mobile-only-block text-[11px] font-black text-slate-400 uppercase tracking-widest mb-3">พรีวิวตาราง 25 อำเภอ</h3>
                 <div id="ccdc-ranking-export-container" class="export-prompt-font w-full" style="background-color: transparent;">
-                    <div id="ccdc-grid-container" style="display: grid; gap: 12px; width: 100%;">
+                    <div id="ccdc-grid-container" style="display: block; width: 100%;">
                         <!-- Rendered JS content -->
                     </div>
                 </div>
@@ -376,106 +372,148 @@
             generateTextReport();
         }
 
-        function renderCCDCRankingGrid() {
-            if(!currentData) return;
-            const cols = parseInt(document.getElementById('ccdcGridColsDesktop').value);
-            const container = document.getElementById('ccdc-grid-container');
-            container.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
-            
-            let html = '';
-            currentData.forEach((item, index) => {
-                const isMissing = item.val === -1;
-                let colors = getAqiColorForBlock(item.val);
-                if (isMissing) colors = { bg: '#e5e7eb', text: '#6b7280', mapText: '#6b7280', border: '#d1d5db' };
-                
-                const isDarkText = colors.mapText === '#111827';
-                const textShadowStyle = isDarkText ? '1px 1px 1px rgba(255,255,255,0.9)' : '1px 1px 3px rgba(0,0,0,0.6)';
-                
-                let nameSize = '17cqi'; 
-                if (item.name === "เมืองเชียงใหม่" || item.name === "กัลยาณิวัฒนา") nameSize = '12cqi';
-                else if (item.name.length > 7) nameSize = '14.5cqi';
+        // PM25 layout fix: ใช้ตัวเรนเดอร์เดียวกันทั้งหน้าเว็บและไฟล์ภาพ
+        // ตำแหน่งอ้างอิงจากกรอบการ์ด ไม่ขึ้นกับ CSS, DPR หรือ viewport ของ iOS
+        const PM25_LAYOUT = Object.freeze({ width: 1200, gap: 12, radius: 16,
+            rankY: 0.16, nameY: 0.35, valueY: 0.65, unitY: 0.90, missingY: 0.70,
+            templateY: 225, templateHeight: 840, dateX: 540, dateY: 146, dateSize: 27 });
+        let promptFontsPromise = null;
+        let previewRevision = 0;
 
-                html += `
-                <div class="ranking-block relative px-2 rounded-2xl shadow-sm border-2 overflow-hidden flex flex-col justify-between items-center" 
-                     style="background-color: ${colors.bg}; color: ${colors.text}; border-color: ${colors.border || colors.bg}; aspect-ratio: 1 / 1; padding: 6% 2%; container-type: inline-size;">
-                    <div class="w-full flex flex-col items-center mt-[2%]">
-                        <span class="font-extrabold rank-text leading-none opacity-90 block" style="font-size: 11cqi; text-shadow: ${isMissing?'none':textShadowStyle};">#${index + 1}</span>
-                        <span class="font-bold tracking-wide leading-none name-text text-center w-full block mt-[4%]" style="font-size: ${nameSize}; white-space: nowrap; text-shadow: ${isMissing?'none':textShadowStyle};">${item.name}</span>
-                    </div>
-                    <div class="w-full flex flex-col items-center mb-[8%]">
-                        ${isMissing ? 
-                            `<span class="font-bold opacity-80 pm25-text" style="font-size: 14cqi;">ไม่มีข้อมูล</span>` 
-                        : 
-                            `<span class="font-extrabold leading-none pm25-text block mb-[2%]" style="font-size: 42cqi; text-shadow: ${textShadowStyle};">${item.val}</span>
-                             <span class="font-semibold opacity-90 unit-text leading-none block" style="font-size: 10cqi; text-shadow: ${textShadowStyle};">µg/m³</span>`
-                        }
-                    </div>
-                </div>`;
-            });
-            container.innerHTML = html;
+        function ensurePromptFonts() {
+            if (!promptFontsPromise) {
+                const sample = allDistricts.join(' ') + ' ไม่มีข้อมูล 11 ธ.ค. 69 เวลา 14.00 น. #1234567890 µg/m³';
+                promptFontsPromise = (async () => {
+                    if (!document.fonts || !document.fonts.load) throw new Error('เบราว์เซอร์ไม่รองรับการโหลดฟอนต์');
+                    const loaded = await Promise.all([600, 700, 800].map(w =>
+                        document.fonts.load(`${w} 48px "Prompt"`, sample)));
+                    await document.fonts.ready;
+                    if (loaded.some(faces => !faces.length || faces.some(face => face.status !== 'loaded'))) {
+                        throw new Error('โหลดฟอนต์ Prompt ไม่สำเร็จ กรุณารีเฟรชหน้าเว็บแล้วลองใหม่');
+                    }
+                })().catch(err => { promptFontsPromise = null; throw err; });
+            }
+            return promptFontsPromise;
         }
 
-        // หัวใจสำคัญสำหรับ iOS: คง windowWidth: 1200 ไว้
-        function captureGridToCanvas(scaleMultiplier = 2) {
-            return new Promise((resolve, reject) => {
-                const element = document.getElementById('ccdc-ranking-export-container');
-                if (!element) return reject("ไม่พบตาราง Grid");
-                
-                const originalWidth = element.style.width;
-                element.style.width = '1200px'; 
+        function selectedGridCols() {
+            const cols = Number(document.getElementById('ccdcGridColsDesktop').value);
+            return [4, 5, 6].includes(cols) ? cols : 5;
+        }
 
-                const isMobileDevice = window.innerWidth < 768;
-                
-                html2canvas(element, { 
-                    scale: scaleMultiplier, 
-                    backgroundColor: null, 
-                    useCORS: true, 
-                    logging: false,
-                    windowWidth: 1200, 
-                    onclone: (clonedDoc) => {
-                        const style = clonedDoc.createElement('style');
-                        style.innerHTML = `* { font-family: 'Prompt', sans-serif !important; }`;
-                        clonedDoc.head.appendChild(style);
+        function gridGeometry(count, cols) {
+            const {width, gap} = PM25_LAYOUT;
+            const size = (width - gap * (cols - 1)) / cols;
+            const rows = Math.ceil(count / cols);
+            return { width, gap, size, height: rows * size + Math.max(0, rows - 1) * gap };
+        }
 
-                        const originalBlocks = document.querySelectorAll('#ccdc-grid-container .ranking-block');
-                        const clonedBlocks = clonedDoc.querySelectorAll('#ccdc-grid-container .ranking-block');
-                        
-                        clonedBlocks.forEach((clonedBlock, idx) => {
-                            if(originalBlocks[idx]) {
-                                const w = originalBlocks[idx].offsetWidth;
-                                const txtRank = clonedBlock.querySelector('.rank-text');
-                                const txtName = clonedBlock.querySelector('.name-text');
-                                const txtPm25 = clonedBlock.querySelector('.pm25-text');
-                                const txtUnit = clonedBlock.querySelector('.unit-text');
+        function roundedCard(ctx, x, y, w, h, r) {
+            ctx.beginPath();
+            ctx.moveTo(x + r, y);
+            ctx.arcTo(x + w, y, x + w, y + h, r);
+            ctx.arcTo(x + w, y + h, x, y + h, r);
+            ctx.arcTo(x, y + h, x, y, r);
+            ctx.arcTo(x, y, x + w, y, r);
+            ctx.closePath();
+        }
 
-                                let dName = txtName ? txtName.innerText : "";
-                                let nameRatio = 0.17;
-                                if (dName === "เมืองเชียงใหม่" || dName === "กัลยาณิวัฒนา") nameRatio = 0.12;
-                                else if (dName.length > 7) nameRatio = 0.145;
+        // จัดกึ่งกลางจากขอบเขตหมึกจริงของตัวอักษร ไม่ใช่ line-height ของ DOM
+        function paintCenteredText(ctx, text, x, y, size, weight, color, maxWidth, shadow) {
+            text = String(text);
+            ctx.save();
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'alphabetic';
+            const font = n => `${weight} ${n}px "Prompt", sans-serif`;
+            ctx.font = font(size);
+            let m = ctx.measureText(text);
+            if (maxWidth && m.width > maxWidth) {
+                size *= maxWidth / m.width;
+                ctx.font = font(size);
+                m = ctx.measureText(text);
+            }
+            const a = m.actualBoundingBoxAscent;
+            const d = m.actualBoundingBoxDescent;
+            let baseline = y + size * 0.30;
+            if (Number.isFinite(a) && Number.isFinite(d) && a + d > 0) {
+                baseline = y + (a - d) / 2;
+            } else if (Number.isFinite(m.fontBoundingBoxAscent) && Number.isFinite(m.fontBoundingBoxDescent)) {
+                baseline = y + (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2;
+            }
+            ctx.fillStyle = color;
+            if (shadow) {
+                ctx.shadowColor = shadow === 'light' ? 'rgba(255,255,255,0.65)' : 'rgba(0,0,0,0.42)';
+                ctx.shadowBlur = size * 0.055;
+                ctx.shadowOffsetY = Math.max(0.5, size * 0.025);
+            }
+            ctx.fillText(text, x, baseline);
+            ctx.restore();
+        }
 
-                                if (txtRank) { txtRank.style.fontSize = (w * 0.11) + 'px'; txtRank.style.marginBottom = (w * 0.04) + 'px'; txtRank.style.transform = 'translateY(-' + (w * 0.04) + 'px)'; }
-                                if (txtName) { txtName.style.fontSize = (w * nameRatio) + 'px'; txtName.style.height = (w * 0.22) + 'px'; txtName.style.display = 'flex'; txtName.style.alignItems = 'center'; txtName.style.justifyContent = 'center'; txtName.style.transform = 'translateY(-' + (w * 0.10) + 'px)'; }
-                                if (txtPm25) { 
-                                    if (txtPm25.innerText === 'ไม่มีข้อมูล') { 
-                                        txtPm25.style.fontSize = (w * 0.14) + 'px'; 
-                                        txtPm25.style.transform = 'translateY(-' + (w * 0.12) + 'px)'; 
-                                    } else { 
-                                        txtPm25.style.fontSize = (w * 0.42) + 'px'; 
-                                        txtPm25.style.marginBottom = '0px'; 
-                                        let pm25Translate = w * 0.16;
-                                        if (isMobileDevice) pm25Translate += 17;
-                                        txtPm25.style.transform = 'translateY(-' + pm25Translate + 'px)'; 
-                                    }
-                                }
-                                if (txtUnit) { txtUnit.style.fontSize = (w * 0.10) + 'px'; txtUnit.style.transform = 'translateY(-' + (w * 0.12) + 'px)'; }
-                            }
-                        });
-                    }
-                }).then(canvas => {
-                    element.style.width = originalWidth; 
-                    resolve(canvas);
-                }).catch(reject);
+        function paintRankingGrid(ctx, data, cols) {
+            const g = gridGeometry(data.length, cols);
+            const {size, gap} = g;
+            data.forEach((item, index) => {
+                const x = (index % cols) * (size + gap);
+                const y = Math.floor(index / cols) * (size + gap);
+                const cx = x + size / 2;
+                const missing = item.val === -1;
+                const colors = missing ? { bg: '#e5e7eb', text: '#6b7280' } : getAqiColorForBlock(item.val);
+                const shadow = missing ? null : colors.mapText === '#111827' ? 'light' : 'dark';
+                ctx.save();
+                roundedCard(ctx, x, y, size, size, PM25_LAYOUT.radius);
+                ctx.fillStyle = colors.bg;
+                ctx.fill();
+                ctx.clip();
+                let nameRatio = item.name === 'เมืองเชียงใหม่' || item.name === 'กัลยาณิวัฒนา' ? 0.12 : item.name.length > 7 ? 0.145 : 0.17;
+                paintCenteredText(ctx, '#' + (index + 1), cx, y + size * PM25_LAYOUT.rankY, size * 0.11, 800, colors.text, size * 0.94, shadow);
+                paintCenteredText(ctx, item.name, cx, y + size * PM25_LAYOUT.nameY, size * nameRatio, 700, colors.text, size * 0.94, shadow);
+                if (missing) {
+                    paintCenteredText(ctx, 'ไม่มีข้อมูล', cx, y + size * PM25_LAYOUT.missingY, size * 0.14, 700, colors.text, size * 0.94, null);
+                } else {
+                    paintCenteredText(ctx, item.val, cx, y + size * PM25_LAYOUT.valueY, size * 0.42, 800, colors.text, size * 0.94, shadow);
+                    paintCenteredText(ctx, 'µg/m³', cx, y + size * PM25_LAYOUT.unitY, size * 0.10, 600, colors.text, size * 0.94, shadow);
+                }
+                ctx.restore();
             });
+        }
+
+        function makeGridCanvas(data, cols, scaleMultiplier = 1) {
+            const g = gridGeometry(data.length, cols);
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.ceil(g.width * scaleMultiplier);
+            canvas.height = Math.ceil(g.height * scaleMultiplier);
+            const ctx = canvas.getContext('2d');
+            if (!ctx) throw new Error('ไม่สามารถสร้าง Canvas ได้');
+            ctx.scale(scaleMultiplier, scaleMultiplier);
+            paintRankingGrid(ctx, data, cols);
+            return canvas;
+        }
+
+        function renderCCDCRankingGrid() {
+            if (!currentData) return;
+            const data = currentData.slice();
+            const cols = selectedGridCols();
+            const revision = ++previewRevision;
+            const container = document.getElementById('ccdc-grid-container');
+            const render = () => {
+                if (revision !== previewRevision) return;
+                const canvas = makeGridCanvas(data, cols);
+                canvas.setAttribute('role', 'img');
+                canvas.setAttribute('aria-label', data.map((item, i) => `${i+1}. ${item.name}: ${item.val === -1 ? 'ไม่มีข้อมูล' : item.val + ' µg/m³'}`).join(' / '));
+                container.replaceChildren(canvas);
+            };
+            // แสดงพรีวิวทันที แล้ววาดใหม่หลัง Prompt โหลดครบ
+            render();
+            ensurePromptFonts().then(render).catch(err => console.warn('Prompt preview:', err));
+        }
+
+        async function captureGridToCanvas(scaleMultiplier = 2) {
+            if (!currentData || !currentData.length) throw new Error('กรุณารอโหลดข้อมูลให้เสร็จก่อน');
+            const data = currentData.slice();
+            const cols = selectedGridCols();
+            await ensurePromptFonts();
+            return makeGridCanvas(data, cols, scaleMultiplier);
         }
 
         async function saveCCDCRankingImage() {
@@ -484,10 +522,33 @@
                 const link = document.createElement("a");
                 link.href = canvas.toDataURL("image/png");
                 link.download = `PM25_CCDC_GridRanking_${Date.now()}.png`;
+                document.body.appendChild(link);
                 link.click();
+                link.remove();
             } catch (err) {
                 alert("เกิดข้อผิดพลาด: " + err);
             }
+        }
+
+        function makeTemplateCanvas(bgImg, data, cols, dateText) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1080;
+            canvas.height = 1350;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) throw new Error('ไม่สามารถสร้าง Canvas ได้');
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(bgImg, 0, 0, canvas.width, canvas.height);
+            const g = gridGeometry(data.length, cols);
+            const scale = PM25_LAYOUT.templateHeight / g.height;
+            ctx.save();
+            ctx.translate((canvas.width - g.width * scale) / 2, PM25_LAYOUT.templateY);
+            ctx.scale(scale, scale);
+            paintRankingGrid(ctx, data, cols);
+            ctx.restore();
+            paintCenteredText(ctx, dateText, PM25_LAYOUT.dateX, PM25_LAYOUT.dateY,
+                PM25_LAYOUT.dateSize, 600, '#ffffff', 316, 'dark');
+            return canvas;
         }
 
         async function saveImageWithTemplate(btnElement) {
@@ -506,10 +567,10 @@
             const defaultTemplateUrl = "https://103-91-205-69.sslip.io/api/share/XgNVxsfQ_VpXISTfUO5F_5ph/file/24c59111795943cb9e75b793137de0bd?preview=true";
 
             try {
-                const rawGridCanvas = await captureGridToCanvas(2); 
-                const gridImg = new Image();
-                gridImg.src = rawGridCanvas.toDataURL("image/png");
-                await new Promise(resolve => { gridImg.onload = resolve; });
+                const data = currentData.slice();
+                const cols = selectedGridCols();
+                const dateText = shortUpdateTimeStr;
+                await ensurePromptFonts();
 
                 let bgImgSrc = "";
                 const uploadedImg = document.getElementById('template-preview-img');
@@ -541,7 +602,7 @@
                             }
                         } catch(e) {}
                     }
-                    if (!fetchSuccess) bgImgSrc = defaultTemplateUrl + "?nocache=" + Date.now();
+                    if (!fetchSuccess) bgImgSrc = defaultTemplateUrl + "&nocache=" + Date.now();
                 }
 
                 const bgImg = new Image();
@@ -552,70 +613,18 @@
                     bgImg.src = bgImgSrc;
                 });
 
-                const isMobileDevice = window.innerWidth < 768;
-                const dateFontSize = isMobileDevice ? '26px' : '27px';
-
-                // ==============================================================
-                // กู้คืนระบบพิมพ์วันที่ ฟอนต์ Prompt 100% จากไฟล์ต้นฉบับดั้งเดิม
-                // ==============================================================
-                await document.fonts.load(`600 ${dateFontSize} "Prompt"`);
-                await document.fonts.ready;
-
-                const dateDiv = document.createElement('div');
-                dateDiv.style.position = 'fixed';
-                dateDiv.style.top = '-9999px';
-                dateDiv.style.left = '0px';
-                dateDiv.style.width = '1080px';
-                dateDiv.style.textAlign = 'center';
-                dateDiv.style.color = '#ffffff';
-                dateDiv.style.fontFamily = "'Prompt', sans-serif";
-                dateDiv.style.fontWeight = '600';
-                dateDiv.style.fontSize = dateFontSize;
-                dateDiv.style.lineHeight = '1.5'; 
-                dateDiv.style.paddingTop = '10px';
-                dateDiv.style.paddingBottom = '10px';
-                dateDiv.style.textShadow = '1px 1px 4px rgba(0,0,0,0.4)';
-                dateDiv.innerText = shortUpdateTimeStr;
-                document.body.appendChild(dateDiv);
-
-                await new Promise(r => setTimeout(r, 100)); // รอเรนเดอร์เล็กน้อย
-
-                const dateCanvas = await html2canvas(dateDiv, { backgroundColor: null, scale: 2, logging: false });
-                document.body.removeChild(dateDiv);
-
-                // ประกอบร่าง
-                const finalCanvas = document.createElement('canvas');
-                finalCanvas.width = 1080;
-                finalCanvas.height = 1350;
-                const ctx = finalCanvas.getContext('2d');
-                ctx.imageSmoothingEnabled = true;
-                ctx.imageSmoothingQuality = 'high';
-
-                ctx.drawImage(bgImg, 0, 0, finalCanvas.width, finalCanvas.height);
-
-                // ตารางปกติ
-                const startY = 225;       
-                const targetHeight = 840; 
-                const drawWidth = (gridImg.width / gridImg.height) * targetHeight; 
-                const drawHeight = targetHeight;
-                const startX = (finalCanvas.width - drawWidth) / 2;
-                ctx.drawImage(gridImg, startX, startY, drawWidth, drawHeight);
-
-                // ข้อความวันที่ (ค่าเดิมของ Desktop คือ 137, ของมือถือตั้งเป็น 133)
-                const targetYPosition = isMobileDevice ? 133 : 137;
-                // เนื่องจากตอนสร้างรูปตัวหนังสือ เราใช้ scale: 2 (คมชัด 2 เท่า) ตอนนำมาแปะจึงต้องหาร 2 เพื่อให้ขนาดพอดีกรอบ
-                const dateDrawWidth = 1080;
-                const dateDrawHeight = dateCanvas.height / 2;
-                const dateTargetY = targetYPosition - (dateDrawHeight / 2);
-                ctx.drawImage(dateCanvas, 0, dateTargetY, dateDrawWidth, dateDrawHeight);
+                // วาดลงภาพจริงโดยตรง: ใช้พิกัดเดียวกันทั้งคอมและมือถือ
+                const finalCanvas = makeTemplateCanvas(bgImg, data, cols, dateText);
 
                 const link = document.createElement("a");
                 link.href = finalCanvas.toDataURL("image/jpeg", 1.0); 
-                let fileDate = shortUpdateTimeStr.replace(/[\s\.]/g, '_').replace(/:/g, '');
+                let fileDate = dateText.replace(/[\s\.]/g, '_').replace(/:/g, '');
                 link.download = `PM25_Report_${fileDate}.jpg`;
+                document.body.appendChild(link);
                 link.click();
+                link.remove();
 
-                if (bgImgSrc.startsWith('blob:') || bgImgSrc.startsWith('data:')) URL.revokeObjectURL(bgImgSrc);
+                if (bgImgSrc.startsWith('blob:')) URL.revokeObjectURL(bgImgSrc);
 
             } catch (err) {
                 console.error("Save Error:", err);
