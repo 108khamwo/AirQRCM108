@@ -5,11 +5,40 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ระบบรายงานค่าฝุ่น จ.เชียงใหม่</title>
     <meta name="theme-color" content="#f0f6fc">
+    <script>
+        (() => {
+            const gen = new URLSearchParams(location.search).get('gen');
+            if (gen === '1' || gen === '2') {
+                document.documentElement.dataset.gen = gen;
+                document.documentElement.setAttribute('data-gen-loading', '');
+            }
+        })();
+    </script>
     <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800;900&family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet">
     <style>
         .gen-home, .gen-nav { font-family: 'Sarabun', sans-serif; color: #172e40; }
         .gen-home * , .gen-nav * { box-sizing: border-box; }
         body { margin: 0; background: #f0f6fc; }
+        html[data-gen] #gen-home { display: none; }
+        .gen-opening { display: none; font-family: 'Sarabun', sans-serif; text-align: center; color: #172e40; }
+        html[data-gen-loading] .gen-opening {
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            min-height: 100vh; min-height: 100dvh; gap: 12px; padding: 24px;
+            background: #f0f6fc; box-sizing: border-box;
+        }
+        html[data-gen-loading] #gen-report { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+        .gen-opening-spinner {
+            width: 26px; height: 26px; box-sizing: border-box; border-radius: 50%;
+            border: 3px solid #dbe9f8; border-top-color: #0074e4; animation: gen-spin .8s linear infinite;
+        }
+        @keyframes gen-spin { to { transform: rotate(360deg); } }
+        .gen-opening p { margin: 0; font-size: 15px; font-weight: 700; }
+        .gen-opening-actions { display: flex; align-items: center; gap: 8px; }
+        .gen-opening-actions[hidden], .gen-opening-spinner[hidden] { display: none; }
+        .gen-opening-actions a, .gen-opening-actions button {
+            font: 700 14px 'Sarabun', sans-serif; padding: 9px 14px; border: 1px solid #dce6f0;
+            color: #0074e4; background: #fff; border-radius: 10px; text-decoration: none; cursor: pointer;
+        }
         .gen-home {
             min-height: 100vh; min-height: 100dvh; display: flex; align-items: center;
             justify-content: center; padding: 32px 20px; 
@@ -79,8 +108,8 @@
             .gen-choice { transition: none; }
         }
     </style>
-    <!-- Font notice: CM108 Rank Figures is a renamed digit-only subset of Prompt ExtraBold
-         (Cadson Demak), with adjusted tabular advance widths. Original glyph shapes preserved.
+    <!-- Font notice: CM108 Rank Figures vector outlines are extracted from the renamed digit-only
+         subset of Prompt ExtraBold (Cadson Demak). Original glyph shapes and tabular advances preserved.
 Copyright (c) 2015, Cadson Demak (info@cadsondemak.com)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
@@ -178,6 +207,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     -->
 </head>
 <body>
+    <div id="gen-opening" class="gen-opening" role="status" aria-live="polite">
+        <span id="gen-opening-spinner" class="gen-opening-spinner" aria-hidden="true"></span>
+        <p id="gen-opening-text">กำลังเปิดรายงาน…</p>
+        <div id="gen-opening-actions" class="gen-opening-actions" hidden>
+            <button type="button" onclick="location.reload()">ลองใหม่</button>
+            <a href="?">หน้าหลัก</a>
+        </div>
+    </div>
+    <div id="gen-report"></div>
     <main class="gen-home" id="gen-home">
         <div class="gen-home-content">
             <h1 class="gen-title">ระบบรายงานค่าฝุ่น PM2.5 <span class="gen-title-accent">จ.เชียงใหม่</span></h1>
@@ -1067,14 +1105,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <!-- GEN 2: isolated markup, stylesheet and renderer -->
     <template id="gen2-styles">
         <style>
-        @font-face {
-            font-family: "CM108 Rank Figures";
-            src: url(data:font/ttf;base64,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OCBSYW5rIEZpZ3VyZXMgRXh0cmFCb2xkIDEuMENNMTA4IFJhbmsgRmlndXJlcyBFeHRyYUJvbGRWZXJzaW9uIDEuMDAxQ00xMDhSYW5rRmlndXJlcy1FeHRyYUJvbGRDYWRzb25EZW1ha0thdGF0cmFkIFRlYW13d3cuY2Fkc29uZGVtYWsuY29td3d3LmthdGF0cmFkLmNvbUNvcHlyaWdodCAoYykgMjAxNSwgQ2Fkc29uIERlbWFrIChpbmZvQGNhZHNvbmRlbWFrLmNvbSkKClRoaXMgRm9udCBTb2Z0d2FyZSBpcyBsaWNlbnNlZCB1bmRlciB0aGUgU0lMIE9wZW4gRm9udCBMaWNlbnNlLCBWZXJzaW9uIDEuMS4KVGhpcyBsaWNlbnNlIGlzIGNvcGllZCBiZWxvdywgYW5kIGlzIGFsc28gYXZhaWxhYmxlIHdpdGggYSBGQVEgYXQ6Cmh0dHA6Ly9zY3JpcHRzLnNpbC5vcmcvT0ZMCgoKLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KU0lMIE9QRU4gRk9OVCBMSUNFTlNFIFZlcnNpb24gMS4xIC0gMjYgRmVicnVhcnkgMjAwNwotLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLQoKUFJFQU1CTEUKVGhlIGdvYWxzIG9mIHRoZSBPcGVuIEZvbnQgTGljZW5zZSAoT0ZMKSBhcmUgdG8gc3RpbXVsYXRlIHdvcmxkd2lkZQpkZXZlbG9wbWVudCBvZiBjb2xsYWJvcmF0aXZlIGZvbnQgcHJvamVjdHMsIHRvIHN1cHBvcnQgdGhlIGZvbnQgY3JlYXRpb24KZWZmb3J0cyBvZiBhY2FkZW1pYyBhbmQgbGluZ3Vpc3RpYyBjb21tdW5pdGllcywgYW5kIHRvIHByb3ZpZGUgYSBmcmVlIGFuZApvcGVuIGZyYW1ld29yayBpbiB3aGljaCBmb250cyBtYXkgYmUgc2hhcmVkIGFuZCBpbXByb3ZlZCBpbiBwYXJ0bmVyc2hpcAp3aXRoIG90aGVycy4KClRoZSBPRkwgYWxsb3dzIHRoZSBsaWNlbnNlZCBmb250cyB0byBiZSB1c2VkLCBzdHVkaWVkLCBtb2RpZmllZCBhbmQKcmVkaXN0cmlidXRlZCBmcmVlbHkgYXMgbG9uZyBhcyB0aGV5IGFyZSBub3Qgc29sZCBieSB0aGVtc2VsdmVzLiBUaGUKZm9udHMsIGluY2x1ZGluZyBhbnkgZGVyaXZhdGl2ZSB3b3JrcywgY2FuIGJlIGJ1bmRsZWQsIGVtYmVkZGVkLCAKcmVkaXN0cmlidXRlZCBhbmQvb3Igc29sZCB3aXRoIGFueSBzb2Z0d2FyZSBwcm92aWRlZCB0aGF0IGFueSByZXNlcnZlZApuYW1lcyBhcmUgbm90IHVzZWQgYnkgZGVyaXZhdGl2ZSB3b3Jrcy4gVGhlIGZvbnRzIGFuZCBkZXJpdmF0aXZlcywKaG93ZXZlciwgY2Fubm90IGJlIHJlbGVhc2VkIHVuZGVyIGFueSBvdGhlciB0eXBlIG9mIGxpY2Vuc2UuIFRoZQpyZXF1aXJlbWVudCBmb3IgZm9udHMgdG8gcmVtYWluIHVuZGVyIHRoaXMgbGljZW5zZSBkb2VzIG5vdCBhcHBseQp0byBhbnkgZG9jdW1lbnQgY3JlYXRlZCB1c2luZyB0aGUgZm9udHMgb3IgdGhlaXIgZGVyaXZhdGl2ZXMuCgpERUZJTklUSU9OUwoiRm9udCBTb2Z0d2FyZSIgcmVmZXJzIHRvIHRoZSBzZXQgb2YgZmlsZXMgcmVsZWFzZWQgYnkgdGhlIENvcHlyaWdodApIb2xkZXIocykgdW5kZXIgdGhpcyBsaWNlbnNlIGFuZCBjbGVhcmx5IG1hcmtlZCBhcyBzdWNoLiBUaGlzIG1heQppbmNsdWRlIHNvdXJjZSBmaWxlcywgYnVpbGQgc2NyaXB0cyBhbmQgZG9jdW1lbnRhdGlvbi4KCiJSZXNlcnZlZCBGb250IE5hbWUiIHJlZmVycyB0byBhbnkgbmFtZXMgc3BlY2lmaWVkIGFzIHN1Y2ggYWZ0ZXIgdGhlCmNvcHlyaWdodCBzdGF0ZW1lbnQocykuCgoiT3JpZ2luYWwgVmVyc2lvbiIgcmVmZXJzIHRvIHRoZSBjb2xsZWN0aW9uIG9mIEZvbnQgU29mdHdhcmUgY29tcG9uZW50cyBhcwpkaXN0cmlidXRlZCBieSB0aGUgQ29weXJpZ2h0IEhvbGRlcihzKS4KCiJNb2RpZmllZCBWZXJzaW9uIiByZWZlcnMgdG8gYW55IGRlcml2YXRpdmUgbWFkZSBieSBhZGRpbmcgdG8sIGRlbGV0aW5nLApvciBzdWJzdGl0dXRpbmcgLS0gaW4gcGFydCBvciBpbiB3aG9sZSAtLSBhbnkgb2YgdGhlIGNvbXBvbmVudHMgb2YgdGhlCk9yaWdpbmFsIFZlcnNpb24sIGJ5IGNoYW5naW5nIGZvcm1hdHMgb3IgYnkgcG9ydGluZyB0aGUgRm9udCBTb2Z0d2FyZSB0byBhCm5ldyBlbnZpcm9ubWVudC4KCiJBdXRob3IiIHJlZmVycyB0byBhbnkgZGVzaWduZXIsIGVuZ2luZWVyLCBwcm9ncmFtbWVyLCB0ZWNobmljYWwKd3JpdGVyIG9yIG90aGVyIHBlcnNvbiB3aG8gY29udHJpYnV0ZWQgdG8gdGhlIEZvbnQgU29mdHdhcmUuCgpQRVJNSVNTSU9OICYgQ09ORElUSU9OUwpQZXJtaXNzaW9uIGlzIGhlcmVieSBncmFudGVkLCBmcmVlIG9mIGNoYXJnZSwgdG8gYW55IHBlcnNvbiBvYnRhaW5pbmcKYSBjb3B5IG9mIHRoZSBGb250IFNvZnR3YXJlLCB0byB1c2UsIHN0dWR5LCBjb3B5LCBtZXJnZSwgZW1iZWQsIG1vZGlmeSwKcmVkaXN0cmlidXRlLCBhbmQgc2VsbCBtb2RpZmllZCBhbmQgdW5tb2RpZmllZCBjb3BpZXMgb2YgdGhlIEZvbnQKU29mdHdhcmUsIHN1YmplY3QgdG8gdGhlIGZvbGxvd2luZyBjb25kaXRpb25zOgoKMSkgTmVpdGhlciB0aGUgRm9udCBTb2Z0d2FyZSBub3IgYW55IG9mIGl0cyBpbmRpdmlkdWFsIGNvbXBvbmVudHMsCmluIE9yaWdpbmFsIG9yIE1vZGlmaWVkIFZlcnNpb25zLCBtYXkgYmUgc29sZCBieSBpdHNlbGYuCgoyKSBPcmlnaW5hbCBvciBNb2RpZmllZCBWZXJzaW9ucyBvZiB0aGUgRm9udCBTb2Z0d2FyZSBtYXkgYmUgYnVuZGxlZCwKcmVkaXN0cmlidXRlZCBhbmQvb3Igc29sZCB3aXRoIGFueSBzb2Z0d2FyZSwgcHJvdmlkZWQgdGhhdCBlYWNoIGNvcHkKY29udGFpbnMgdGhlIGFib3ZlIGNvcHlyaWdodCBub3RpY2UgYW5kIHRoaXMgbGljZW5zZS4gVGhlc2UgY2FuIGJlCmluY2x1ZGVkIGVpdGhlciBhcyBzdGFuZC1hbG9uZSB0ZXh0IGZpbGVzLCBodW1hbi1yZWFkYWJsZSBoZWFkZXJzIG9yCmluIHRoZSBhcHByb3ByaWF0ZSBtYWNoaW5lLXJlYWRhYmxlIG1ldGFkYXRhIGZpZWxkcyB3aXRoaW4gdGV4dCBvcgpiaW5hcnkgZmlsZXMgYXMgbG9uZyBhcyB0aG9zZSBmaWVsZHMgY2FuIGJlIGVhc2lseSB2aWV3ZWQgYnkgdGhlIHVzZXIuCgozKSBObyBNb2RpZmllZCBWZXJzaW9uIG9mIHRoZSBGb250IFNvZnR3YXJlIG1heSB1c2UgdGhlIFJlc2VydmVkIEZvbnQKTmFtZShzKSB1bmxlc3MgZXhwbGljaXQgd3JpdHRlbiBwZXJtaXNzaW9uIGlzIGdyYW50ZWQgYnkgdGhlIGNvcnJlc3BvbmRpbmcKQ29weXJpZ2h0IEhvbGRlci4gVGhpcyByZXN0cmljdGlvbiBvbmx5IGFwcGxpZXMgdG8gdGhlIHByaW1hcnkgZm9udCBuYW1lIGFzCnByZXNlbnRlZCB0byB0aGUgdXNlcnMuCgo0KSBUaGUgbmFtZShzKSBvZiB0aGUgQ29weXJpZ2h0IEhvbGRlcihzKSBvciB0aGUgQXV0aG9yKHMpIG9mIHRoZSBGb250ClNvZnR3YXJlIHNoYWxsIG5vdCBiZSB1c2VkIHRvIHByb21vdGUsIGVuZG9yc2Ugb3IgYWR2ZXJ0aXNlIGFueQpNb2RpZmllZCBWZXJzaW9uLCBleGNlcHQgdG8gYWNrbm93bGVkZ2UgdGhlIGNvbnRyaWJ1dGlvbihzKSBvZiB0aGUKQ29weXJpZ2h0IEhvbGRlcihzKSBhbmQgdGhlIEF1dGhvcihzKSBvciB3aXRoIHRoZWlyIGV4cGxpY2l0IHdyaXR0ZW4KcGVybWlzc2lvbi4KCjUpIFRoZSBGb250IFNvZnR3YXJlLCBtb2RpZmllZCBvciB1bm1vZGlmaWVkLCBpbiBwYXJ0IG9yIGluIHdob2xlLAptdXN0IGJlIGRpc3RyaWJ1dGVkIGVudGlyZWx5IHVuZGVyIHRoaXMgbGljZW5zZSwgYW5kIG11c3Qgbm90IGJlCmRpc3RyaWJ1dGVkIHVuZGVyIGFueSBvdGhlciBsaWNlbnNlLiBUaGUgcmVxdWlyZW1lbnQgZm9yIGZvbnRzIHRvCnJlbWFpbiB1bmRlciB0aGlzIGxpY2Vuc2UgZG9lcyBub3QgYXBwbHkgdG8gYW55IGRvY3VtZW50IGNyZWF0ZWQKdXNpbmcgdGhlIEZvbnQgU29mdHdhcmUuCgpURVJNSU5BVElPTgpUaGlzIGxpY2Vuc2UgYmVjb21lcyBudWxsIGFuZCB2b2lkIGlmIGFueSBvZiB0aGUgYWJvdmUgY29uZGl0aW9ucyBhcmUKbm90IG1ldC4KCkRJU0NMQUlNRVIKVEhFIEZPTlQgU09GVFdBUkUgSVMgUFJPVklERUQgIkFTIElTIiwgV0lUSE9VVCBXQVJSQU5UWSBPRiBBTlkgS0lORCwKRVhQUkVTUyBPUiBJTVBMSUVELCBJTkNMVURJTkcgQlVUIE5PVCBMSU1JVEVEIFRPIEFOWSBXQVJSQU5USUVTIE9GCk1FUkNIQU5UQUJJTElUWSwgRklUTkVTUyBGT1IgQSBQQVJUSUNVTEFSIFBVUlBPU0UgQU5EIE5PTklORlJJTkdFTUVOVApPRiBDT1BZUklHSFQsIFBBVEVOVCwgVFJBREVNQVJLLCBPUiBPVEhFUiBSSUdIVC4gSU4gTk8gRVZFTlQgU0hBTEwgVEhFCkNPUFlSSUdIVCBIT0xERVIgQkUgTElBQkxFIEZPUiBBTlkgQ0xBSU0sIERBTUFHRVMgT1IgT1RIRVIgTElBQklMSVRZLApJTkNMVURJTkcgQU5ZIEdFTkVSQUwsIFNQRUNJQUwsIElORElSRUNULCBJTkNJREVOVEFMLCBPUiBDT05TRVFVRU5USUFMCkRBTUFHRVMsIFdIRVRIRVIgSU4gQU4gQUNUSU9OIE9GIENPTlRSQUNULCBUT1JUIE9SIE9USEVSV0lTRSwgQVJJU0lORwpGUk9NLCBPVVQgT0YgVEhFIFVTRSBPUiBJTkFCSUxJVFkgVE8gVVNFIFRIRSBGT05UIFNPRlRXQVJFIE9SIEZST00KT1RIRVIgREVBTElOR1MgSU4gVEhFIEZPTlQgU09GVFdBUkUuaHR0cDovL3NjcmlwdHMuc2lsLm9yZy9PRkwAQwBvAHAAeQByAGkAZwBoAHQAIAAoAGMAKQAgADIAMAAxADUALAAgAEMAYQBkAHMAbwBuACAARABlAG0AYQBrACAAKABpAG4AZgBvAEAAYwBhAGQAcwBvAG4AZABlAG0AYQBrAC4AYwBvAG0AKQBDAE0AMQAwADgAIABSAGEAbgBrACAARgBpAGcAdQByAGUAcwBFAHgAdAByAGEAQgBvAGwAZABDAE0AMQAwADgAIABSAGEAbgBrACAARgBpAGcAdQByAGUAcwAgAEUAeAB0AHIAYQBCAG8AbABkACAAMQAuADAAQwBNADEAMAA4ACAAUgBhAG4AawAgAEYAaQBnAHUAcgBlAHMAIABFAHgAdAByAGEAQgBvAGwAZABWAGUAcgBzAGkAbwBuACAAMQAuADAAMAAxAEMATQAxADAAOABSAGEAbgBrAEYAaQBnAHUAcgBlAHMALQBFAHgAdAByAGEAQgBvAGwAZABDAGEAZABzAG8AbgBEAGUAbQBhAGsASwBhAHQAYQB0AHIAYQBkACAAVABlAGEAbQB3AHcAdwAuAGMAYQBkAHMAbwBuAGQAZQBtAGEAawAuAGMAbwBtAHcAdwB3AC4AawBhAHQAYQB0AHIAYQBkAC4AYwBvAG0AQwBvAHAAeQByAGkAZwBoAHQAIAAoAGMAKQAgADIAMAAxADUALAAgAEMAYQBkAHMAbwBuACAARABlAG0AYQBrACAAKABpAG4AZgBvAEAAYwBhAGQAcwBvAG4AZABlAG0AYQBrAC4AYwBvAG0AKQAKAAoAVABoAGkAcwAgAEYAbwBuAHQAIABTAG8AZgB0AHcAYQByAGUAIABpAHMAIABsAGkAYwBlAG4AcwBlAGQAIAB1AG4AZABlAHIAIAB0AGgAZQAgAFMASQBMACAATwBwAGUAbgAgAEYAbwBuAHQAIABMAGkAYwBlAG4AcwBlACwAIABWAGUAcgBzAGkAbwBuACAAMQAuADEALgAKAFQAaABpAHMAIABsAGkAYwBlAG4AcwBlACAAaQBzACAAYwBvAHAAaQBlAGQAIABiAGUAbABvAHcALAAgAGEAbgBkACAAaQBzACAAYQBsAHMAbwAgAGEAdgBhAGkAbABhAGIAbABlACAAdwBpAHQAaAAgAGEAIABGAEEAUQAgAGEAdAA6AAoAaAB0AHQAcAA6AC8ALwBzAGMAcgBpAHAAdABzAC4AcwBpAGwALgBvAHIAZwAvAE8ARgBMAAoACgAKAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAKAFMASQBMACAATwBQAEUATgAgAEYATwBOAFQAIABMAEkAQwBFAE4AUwBFACAAVgBlAHIAcwBpAG8AbgAgADEALgAxACAALQAgADIANgAgAEYAZQBiAHIAdQBhAHIAeQAgADIAMAAwADcACgAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ALQAtAC0ACgAKAFAAUgBFAEEATQBCAEwARQAKAFQAaABlACAAZwBvAGEAbABzACAAbwBmACAAdABoAGUAIABPAHAAZQBuACAARgBvAG4AdAAgAEwAaQBjAGUAbgBzAGUAIAAoAE8ARgBMACkAIABhAHIAZQAgAHQAbwAgAHMAdABpAG0AdQBsAGEAdABlACAAdwBvAHIAbABkAHcAaQBkAGUACgBkAGUAdgBlAGwAbwBwAG0AZQBuAHQAIABvAGYAIABjAG8AbABsAGEAYgBvAHIAYQB0AGkAdgBlACAAZgBvAG4AdAAgAHAAcgBvAGoAZQBjAHQAcwAsACAAdABvACAAcwB1AHAAcABvAHIAdAAgAHQAaABlACAAZgBvAG4AdAAgAGMAcgBlAGEAdABpAG8AbgAKAGUAZgBmAG8AcgB0AHMAIABvAGYAIABhAGMAYQBkAGUAbQBpAGMAIABhAG4AZAAgAGwAaQBuAGcAdQBpAHMAdABpAGMAIABjAG8AbQBtAHUAbgBpAHQAaQBlAHMALAAgAGEAbgBkACAAdABvACAAcAByAG8AdgBpAGQAZQAgAGEAIABmAHIAZQBlACAAYQBuAGQACgBvAHAAZQBuACAAZgByAGEAbQBlAHcAbwByAGsAIABpAG4AIAB3AGgAaQBjAGgAIABmAG8AbgB0AHMAIABtAGEAeQAgAGIAZQAgAHMAaABhAHIAZQBkACAAYQBuAGQAIABpAG0AcAByAG8AdgBlAGQAIABpAG4AIABwAGEAcgB0AG4AZQByAHMAaABpAHAACgB3AGkAdABoACAAbwB0AGgAZQByAHMALgAKAAoAVABoAGUAIABPAEYATAAgAGEAbABsAG8AdwBzACAAdABoAGUAIABsAGkAYwBlAG4AcwBlAGQAIABmAG8AbgB0AHMAIAB0AG8AIABiAGUAIAB1AHMAZQBkACwAIABzAHQAdQBkAGkAZQBkACwAIABtAG8AZABpAGYAaQBlAGQAIABhAG4AZAAKAHIAZQBkAGkAcwB0AHIAaQBiAHUAdABlAGQAIABmAHIAZQBlAGwAeQAgAGEAcwAgAGwAbwBuAGcAIABhAHMAIAB0AGgAZQB5ACAAYQByAGUAIABuAG8AdAAgAHMAbwBsAGQAIABiAHkAIAB0AGgAZQBtAHMAZQBsAHYAZQBzAC4AIABUAGgAZQAKAGYAbwBuAHQAcwAsACAAaQBuAGMAbAB1AGQAaQBuAGcAIABhAG4AeQAgAGQAZQByAGkAdgBhAHQAaQB2AGUAIAB3AG8AcgBrAHMALAAgAGMAYQBuACAAYgBlACAAYgB1AG4AZABsAGUAZAAsACAAZQBtAGIAZQBkAGQAZQBkACwAIAAKAHIAZQBkAGkAcwB0AHIAaQBiAHUAdABlAGQAIABhAG4AZAAvAG8AcgAgAHMAbwBsAGQAIAB3AGkAdABoACAAYQBuAHkAIABzAG8AZgB0AHcAYQByAGUAIABwAHIAbwB2AGkAZABlAGQAIAB0AGgAYQB0ACAAYQBuAHkAIAByAGUAcwBlAHIAdgBlAGQACgBuAGEAbQBlAHMAIABhAHIAZQAgAG4AbwB0ACAAdQBzAGUAZAAgAGIAeQAgAGQAZQByAGkAdgBhAHQAaQB2AGUAIAB3AG8AcgBrAHMALgAgAFQAaABlACAAZgBvAG4AdABzACAAYQBuAGQAIABkAGUAcgBpAHYAYQB0AGkAdgBlAHMALAAKAGgAbwB3AGUAdgBlAHIALAAgAGMAYQBuAG4AbwB0ACAAYgBlACAAcgBlAGwAZQBhAHMAZQBkACAAdQBuAGQAZQByACAAYQBuAHkAIABvAHQAaABlAHIAIAB0AHkAcABlACAAbwBmACAAbABpAGMAZQBuAHMAZQAuACAAVABoAGUACgByAGUAcQB1AGkAcgBlAG0AZQBuAHQAIABmAG8AcgAgAGYAbwBuAHQAcwAgAHQAbwAgAHIAZQBtAGEAaQBuACAAdQBuAGQAZQByACAAdABoAGkAcwAgAGwAaQBjAGUAbgBzAGUAIABkAG8AZQBzACAAbgBvAHQAIABhAHAAcABsAHkACgB0AG8AIABhAG4AeQAgAGQAbwBjAHUAbQBlAG4AdAAgAGMAcgBlAGEAdABlAGQAIAB1AHMAaQBuAGcAIAB0AGgAZQAgAGYAbwBuAHQAcwAgAG8AcgAgAHQAaABlAGkAcgAgAGQAZQByAGkAdgBhAHQAaQB2AGUAcwAuAAoACgBEAEUARgBJAE4ASQBUAEkATwBOAFMACgAiAEYAbwBuAHQAIABTAG8AZgB0AHcAYQByAGUAIgAgAHIAZQBmAGUAcgBzACAAdABvACAAdABoAGUAIABzAGUAdAAgAG8AZgAgAGYAaQBsAGUAcwAgAHIAZQBsAGUAYQBzAGUAZAAgAGIAeQAgAHQAaABlACAAQwBvAHAAeQByAGkAZwBoAHQACgBIAG8AbABkAGUAcgAoAHMAKQAgAHUAbgBkAGUAcgAgAHQAaABpAHMAIABsAGkAYwBlAG4AcwBlACAAYQBuAGQAIABjAGwAZQBhAHIAbAB5ACAAbQBhAHIAawBlAGQAIABhAHMAIABzAHUAYwBoAC4AIABUAGgAaQBzACAAbQBhAHkACgBpAG4AYwBsAHUAZABlACAAcwBvAHUAcgBjAGUAIABmAGkAbABlAHMALAAgAGIAdQBpAGwAZAAgAHMAYwByAGkAcAB0AHMAIABhAG4AZAAgAGQAbwBjAHUAbQBlAG4AdABhAHQAaQBvAG4ALgAKAAoAIgBSAGUAcwBlAHIAdgBlAGQAIABGAG8AbgB0ACAATgBhAG0AZQAiACAAcgBlAGYAZQByAHMAIAB0AG8AIABhAG4AeQAgAG4AYQBtAGUAcwAgAHMAcABlAGMAaQBmAGkAZQBkACAAYQBzACAAcwB1AGMAaAAgAGEAZgB0AGUAcgAgAHQAaABlAAoAYwBvAHAAeQByAGkAZwBoAHQAIABzAHQAYQB0AGUAbQBlAG4AdAAoAHMAKQAuAAoACgAiAE8AcgBpAGcAaQBuAGEAbAAgAFYAZQByAHMAaQBvAG4AIgAgAHIAZQBmAGUAcgBzACAAdABvACAAdABoAGUAIABjAG8AbABsAGUAYwB0AGkAbwBuACAAbwBmACAARgBvAG4AdAAgAFMAbwBmAHQAdwBhAHIAZQAgAGMAbwBtAHAAbwBuAGUAbgB0AHMAIABhAHMACgBkAGkAcwB0AHIAaQBiAHUAdABlAGQAIABiAHkAIAB0AGgAZQAgAEMAbwBwAHkAcgBpAGcAaAB0ACAASABvAGwAZABlAHIAKABzACkALgAKAAoAIgBNAG8AZABpAGYAaQBlAGQAIABWAGUAcgBzAGkAbwBuACIAIAByAGUAZgBlAHIAcwAgAHQAbwAgAGEAbgB5ACAAZABlAHIAaQB2AGEAdABpAHYAZQAgAG0AYQBkAGUAIABiAHkAIABhAGQAZABpAG4AZwAgAHQAbwAsACAAZABlAGwAZQB0AGkAbgBnACwACgBvAHIAIABzAHUAYgBzAHQAaQB0AHUAdABpAG4AZwAgAC0ALQAgAGkAbgAgAHAAYQByAHQAIABvAHIAIABpAG4AIAB3AGgAbwBsAGUAIAAtAC0AIABhAG4AeQAgAG8AZgAgAHQAaABlACAAYwBvAG0AcABvAG4AZQBuAHQAcwAgAG8AZgAgAHQAaABlAAoATwByAGkAZwBpAG4AYQBsACAAVgBlAHIAcwBpAG8AbgAsACAAYgB5ACAAYwBoAGEAbgBnAGkAbgBnACAAZgBvAHIAbQBhAHQAcwAgAG8AcgAgAGIAeQAgAHAAbwByAHQAaQBuAGcAIAB0AGgAZQAgAEYAbwBuAHQAIABTAG8AZgB0AHcAYQByAGUAIAB0AG8AIABhAAoAbgBlAHcAIABlAG4AdgBpAHIAbwBuAG0AZQBuAHQALgAKAAoAIgBBAHUAdABoAG8AcgAiACAAcgBlAGYAZQByAHMAIAB0AG8AIABhAG4AeQAgAGQAZQBzAGkAZwBuAGUAcgAsACAAZQBuAGcAaQBuAGUAZQByACwAIABwAHIAbwBnAHIAYQBtAG0AZQByACwAIAB0AGUAYwBoAG4AaQBjAGEAbAAKAHcAcgBpAHQAZQByACAAbwByACAAbwB0AGgAZQByACAAcABlAHIAcwBvAG4AIAB3AGgAbwAgAGMAbwBuAHQAcgBpAGIAdQB0AGUAZAAgAHQAbwAgAHQAaABlACAARgBvAG4AdAAgAFMAbwBmAHQAdwBhAHIAZQAuAAoACgBQAEUAUgBNAEkAUwBTAEkATwBOACAAJgAgAEMATwBOAEQASQBUAEkATwBOAFMACgBQAGUAcgBtAGkAcwBzAGkAbwBuACAAaQBzACAAaABlAHIAZQBiAHkAIABnAHIAYQBuAHQAZQBkACwAIABmAHIAZQBlACAAbwBmACAAYwBoAGEAcgBnAGUALAAgAHQAbwAgAGEAbgB5ACAAcABlAHIAcwBvAG4AIABvAGIAdABhAGkAbgBpAG4AZwAKAGEAIABjAG8AcAB5ACAAbwBmACAAdABoAGUAIABGAG8AbgB0ACAAUwBvAGYAdAB3AGEAcgBlACwAIAB0AG8AIAB1AHMAZQAsACAAcwB0AHUAZAB5ACwAIABjAG8AcAB5ACwAIABtAGUAcgBnAGUALAAgAGUAbQBiAGUAZAAsACAAbQBvAGQAaQBmAHkALAAKAHIAZQBkAGkAcwB0AHIAaQBiAHUAdABlACwAIABhAG4AZAAgAHMAZQBsAGwAIABtAG8AZABpAGYAaQBlAGQAIABhAG4AZAAgAHUAbgBtAG8AZABpAGYAaQBlAGQAIABjAG8AcABpAGUAcwAgAG8AZgAgAHQAaABlACAARgBvAG4AdAAKAFMAbwBmAHQAdwBhAHIAZQAsACAAcwB1AGIAagBlAGMAdAAgAHQAbwAgAHQAaABlACAAZgBvAGwAbABvAHcAaQBuAGcAIABjAG8AbgBkAGkAdABpAG8AbgBzADoACgAKADEAKQAgAE4AZQBpAHQAaABlAHIAIAB0AGgAZQAgAEYAbwBuAHQAIABTAG8AZgB0AHcAYQByAGUAIABuAG8AcgAgAGEAbgB5ACAAbwBmACAAaQB0AHMAIABpAG4AZABpAHYAaQBkAHUAYQBsACAAYwBvAG0AcABvAG4AZQBuAHQAcwAsAAoAaQBuACAATwByAGkAZwBpAG4AYQBsACAAbwByACAATQBvAGQAaQBmAGkAZQBkACAAVgBlAHIAcwBpAG8AbgBzACwAIABtAGEAeQAgAGIAZQAgAHMAbwBsAGQAIABiAHkAIABpAHQAcwBlAGwAZgAuAAoACgAyACkAIABPAHIAaQBnAGkAbgBhAGwAIABvAHIAIABNAG8AZABpAGYAaQBlAGQAIABWAGUAcgBzAGkAbwBuAHMAIABvAGYAIAB0AGgAZQAgAEYAbwBuAHQAIABTAG8AZgB0AHcAYQByAGUAIABtAGEAeQAgAGIAZQAgAGIAdQBuAGQAbABlAGQALAAKAHIAZQBkAGkAcwB0AHIAaQBiAHUAdABlAGQAIABhAG4AZAAvAG8AcgAgAHMAbwBsAGQAIAB3AGkAdABoACAAYQBuAHkAIABzAG8AZgB0AHcAYQByAGUALAAgAHAAcgBvAHYAaQBkAGUAZAAgAHQAaABhAHQAIABlAGEAYwBoACAAYwBvAHAAeQAKAGMAbwBuAHQAYQBpAG4AcwAgAHQAaABlACAAYQBiAG8AdgBlACAAYwBvAHAAeQByAGkAZwBoAHQAIABuAG8AdABpAGMAZQAgAGEAbgBkACAAdABoAGkAcwAgAGwAaQBjAGUAbgBzAGUALgAgAFQAaABlAHMAZQAgAGMAYQBuACAAYgBlAAoAaQBuAGMAbAB1AGQAZQBkACAAZQBpAHQAaABlAHIAIABhAHMAIABzAHQAYQBuAGQALQBhAGwAbwBuAGUAIAB0AGUAeAB0ACAAZgBpAGwAZQBzACwAIABoAHUAbQBhAG4ALQByAGUAYQBkAGEAYgBsAGUAIABoAGUAYQBkAGUAcgBzACAAbwByAAoAaQBuACAAdABoAGUAIABhAHAAcAByAG8AcAByAGkAYQB0AGUAIABtAGEAYwBoAGkAbgBlAC0AcgBlAGEAZABhAGIAbABlACAAbQBlAHQAYQBkAGEAdABhACAAZgBpAGUAbABkAHMAIAB3AGkAdABoAGkAbgAgAHQAZQB4AHQAIABvAHIACgBiAGkAbgBhAHIAeQAgAGYAaQBsAGUAcwAgAGEAcwAgAGwAbwBuAGcAIABhAHMAIAB0AGgAbwBzAGUAIABmAGkAZQBsAGQAcwAgAGMAYQBuACAAYgBlACAAZQBhAHMAaQBsAHkAIAB2AGkAZQB3AGUAZAAgAGIAeQAgAHQAaABlACAAdQBzAGUAcgAuAAoACgAzACkAIABOAG8AIABNAG8AZABpAGYAaQBlAGQAIABWAGUAcgBzAGkAbwBuACAAbwBmACAAdABoAGUAIABGAG8AbgB0ACAAUwBvAGYAdAB3AGEAcgBlACAAbQBhAHkAIAB1AHMAZQAgAHQAaABlACAAUgBlAHMAZQByAHYAZQBkACAARgBvAG4AdAAKAE4AYQBtAGUAKABzACkAIAB1AG4AbABlAHMAcwAgAGUAeABwAGwAaQBjAGkAdAAgAHcAcgBpAHQAdABlAG4AIABwAGUAcgBtAGkAcwBzAGkAbwBuACAAaQBzACAAZwByAGEAbgB0AGUAZAAgAGIAeQAgAHQAaABlACAAYwBvAHIAcgBlAHMAcABvAG4AZABpAG4AZwAKAEMAbwBwAHkAcgBpAGcAaAB0ACAASABvAGwAZABlAHIALgAgAFQAaABpAHMAIAByAGUAcwB0AHIAaQBjAHQAaQBvAG4AIABvAG4AbAB5ACAAYQBwAHAAbABpAGUAcwAgAHQAbwAgAHQAaABlACAAcAByAGkAbQBhAHIAeQAgAGYAbwBuAHQAIABuAGEAbQBlACAAYQBzAAoAcAByAGUAcwBlAG4AdABlAGQAIAB0AG8AIAB0AGgAZQAgAHUAcwBlAHIAcwAuAAoACgA0ACkAIABUAGgAZQAgAG4AYQBtAGUAKABzACkAIABvAGYAIAB0AGgAZQAgAEMAbwBwAHkAcgBpAGcAaAB0ACAASABvAGwAZABlAHIAKABzACkAIABvAHIAIAB0AGgAZQAgAEEAdQB0AGgAbwByACgAcwApACAAbwBmACAAdABoAGUAIABGAG8AbgB0AAoAUwBvAGYAdAB3AGEAcgBlACAAcwBoAGEAbABsACAAbgBvAHQAIABiAGUAIAB1AHMAZQBkACAAdABvACAAcAByAG8AbQBvAHQAZQAsACAAZQBuAGQAbwByAHMAZQAgAG8AcgAgAGEAZAB2AGUAcgB0AGkAcwBlACAAYQBuAHkACgBNAG8AZABpAGYAaQBlAGQAIABWAGUAcgBzAGkAbwBuACwAIABlAHgAYwBlAHAAdAAgAHQAbwAgAGEAYwBrAG4AbwB3AGwAZQBkAGcAZQAgAHQAaABlACAAYwBvAG4AdAByAGkAYgB1AHQAaQBvAG4AKABzACkAIABvAGYAIAB0AGgAZQAKAEMAbwBwAHkAcgBpAGcAaAB0ACAASABvAGwAZABlAHIAKABzACkAIABhAG4AZAAgAHQAaABlACAAQQB1AHQAaABvAHIAKABzACkAIABvAHIAIAB3AGkAdABoACAAdABoAGUAaQByACAAZQB4AHAAbABpAGMAaQB0ACAAdwByAGkAdAB0AGUAbgAKAHAAZQByAG0AaQBzAHMAaQBvAG4ALgAKAAoANQApACAAVABoAGUAIABGAG8AbgB0ACAAUwBvAGYAdAB3AGEAcgBlACwAIABtAG8AZABpAGYAaQBlAGQAIABvAHIAIAB1AG4AbQBvAGQAaQBmAGkAZQBkACwAIABpAG4AIABwAGEAcgB0ACAAbwByACAAaQBuACAAdwBoAG8AbABlACwACgBtAHUAcwB0ACAAYgBlACAAZABpAHMAdAByAGkAYgB1AHQAZQBkACAAZQBuAHQAaQByAGUAbAB5ACAAdQBuAGQAZQByACAAdABoAGkAcwAgAGwAaQBjAGUAbgBzAGUALAAgAGEAbgBkACAAbQB1AHMAdAAgAG4AbwB0ACAAYgBlAAoAZABpAHMAdAByAGkAYgB1AHQAZQBkACAAdQBuAGQAZQByACAAYQBuAHkAIABvAHQAaABlAHIAIABsAGkAYwBlAG4AcwBlAC4AIABUAGgAZQAgAHIAZQBxAHUAaQByAGUAbQBlAG4AdAAgAGYAbwByACAAZgBvAG4AdABzACAAdABvAAoAcgBlAG0AYQBpAG4AIAB1AG4AZABlAHIAIAB0AGgAaQBzACAAbABpAGMAZQBuAHMAZQAgAGQAbwBlAHMAIABuAG8AdAAgAGEAcABwAGwAeQAgAHQAbwAgAGEAbgB5ACAAZABvAGMAdQBtAGUAbgB0ACAAYwByAGUAYQB0AGUAZAAKAHUAcwBpAG4AZwAgAHQAaABlACAARgBvAG4AdAAgAFMAbwBmAHQAdwBhAHIAZQAuAAoACgBUAEUAUgBNAEkATgBBAFQASQBPAE4ACgBUAGgAaQBzACAAbABpAGMAZQBuAHMAZQAgAGIAZQBjAG8AbQBlAHMAIABuAHUAbABsACAAYQBuAGQAIAB2AG8AaQBkACAAaQBmACAAYQBuAHkAIABvAGYAIAB0AGgAZQAgAGEAYgBvAHYAZQAgAGMAbwBuAGQAaQB0AGkAbwBuAHMAIABhAHIAZQAKAG4AbwB0ACAAbQBlAHQALgAKAAoARABJAFMAQwBMAEEASQBNAEUAUgAKAFQASABFACAARgBPAE4AVAAgAFMATwBGAFQAVwBBAFIARQAgAEkAUwAgAFAAUgBPAFYASQBEAEUARAAgACIAQQBTACAASQBTACIALAAgAFcASQBUAEgATwBVAFQAIABXAEEAUgBSAEEATgBUAFkAIABPAEYAIABBAE4AWQAgAEsASQBOAEQALAAKAEUAWABQAFIARQBTAFMAIABPAFIAIABJAE0AUABMAEkARQBEACwAIABJAE4AQwBMAFUARABJAE4ARwAgAEIAVQBUACAATgBPAFQAIABMAEkATQBJAFQARQBEACAAVABPACAAQQBOAFkAIABXAEEAUgBSAEEATgBUAEkARQBTACAATwBGAAoATQBFAFIAQwBIAEEATgBUAEEAQgBJAEwASQBUAFkALAAgAEYASQBUAE4ARQBTAFMAIABGAE8AUgAgAEEAIABQAEEAUgBUAEkAQwBVAEwAQQBSACAAUABVAFIAUABPAFMARQAgAEEATgBEACAATgBPAE4ASQBOAEYAUgBJAE4ARwBFAE0ARQBOAFQACgBPAEYAIABDAE8AUABZAFIASQBHAEgAVAAsACAAUABBAFQARQBOAFQALAAgAFQAUgBBAEQARQBNAEEAUgBLACwAIABPAFIAIABPAFQASABFAFIAIABSAEkARwBIAFQALgAgAEkATgAgAE4ATwAgAEUAVgBFAE4AVAAgAFMASABBAEwATAAgAFQASABFAAoAQwBPAFAAWQBSAEkARwBIAFQAIABIAE8ATABEAEUAUgAgAEIARQAgAEwASQBBAEIATABFACAARgBPAFIAIABBAE4AWQAgAEMATABBAEkATQAsACAARABBAE0AQQBHAEUAUwAgAE8AUgAgAE8AVABIAEUAUgAgAEwASQBBAEIASQBMAEkAVABZACwACgBJAE4AQwBMAFUARABJAE4ARwAgAEEATgBZACAARwBFAE4ARQBSAEEATAAsACAAUwBQAEUAQwBJAEEATAAsACAASQBOAEQASQBSAEUAQwBUACwAIABJAE4AQwBJAEQARQBOAFQAQQBMACwAIABPAFIAIABDAE8ATgBTAEUAUQBVAEUATgBUAEkAQQBMAAoARABBAE0AQQBHAEUAUwAsACAAVwBIAEUAVABIAEUAUgAgAEkATgAgAEEATgAgAEEAQwBUAEkATwBOACAATwBGACAAQwBPAE4AVABSAEEAQwBUACwAIABUAE8AUgBUACAATwBSACAATwBUAEgARQBSAFcASQBTAEUALAAgAEEAUgBJAFMASQBOAEcACgBGAFIATwBNACwAIABPAFUAVAAgAE8ARgAgAFQASABFACAAVQBTAEUAIABPAFIAIABJAE4AQQBCAEkATABJAFQAWQAgAFQATwAgAFUAUwBFACAAVABIAEUAIABGAE8ATgBUACAAUwBPAEYAVABXAEEAUgBFACAATwBSACAARgBSAE8ATQAKAE8AVABIAEUAUgAgAEQARQBBAEwASQBOAEcAUwAgAEkATgAgAFQASABFACAARgBPAE4AVAAgAFMATwBGAFQAVwBBAFIARQAuAGgAdAB0AHAAOgAvAC8AcwBjAHIAaQBwAHQAcwAuAHMAaQBsAC4AbwByAGcALwBPAEYATAAAAAMAAAAAAAD/tQAyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAB//8ADw==) format("truetype");
-            font-style: normal;
-            font-weight: 800;
-            font-display: swap;
-            unicode-range: U+0030-0039;
-        }
 
         body { 
             font-family: 'Sarabun', sans-serif; 
@@ -1433,8 +1463,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
                     if (!document.fonts || !document.fonts.load) throw new Error('เบราว์เซอร์ไม่รองรับการโหลดฟอนต์');
                     const loaded = await Promise.all([600, 700, 800].map(w =>
                         document.fonts.load(`${w} 48px "Prompt"`, sample)));
-                    // Embedded rank-only font loads before preview/export; fall back to original Prompt if needed.
-                    await document.fonts.load('800 30px "CM108 Rank Figures"', '0123456789').catch(err=>console.warn('Rank font fallback:',err));
                     await document.fonts.ready;
                     if (loaded.some(faces => !faces.length || faces.some(face => face.status !== 'loaded'))) {
                         throw new Error('โหลดฟอนต์ Prompt ไม่สำเร็จ กรุณารีเฟรชหน้าเว็บแล้วลองใหม่');
@@ -1669,49 +1697,57 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             paintCenteredText(ctx,source,sourceX+sourceW/2,0,14,600,'#526776',sourceW);
             ctx.restore();
         }
-        // Prompt-derived rank figures retain the original shapes but use equal digit advances.
-        // Keep the whole rank in normal spacing, without leading zeros or per-glyph optical offsets.
-        const rankFont = size => `800 ${size}px "CM108 Rank Figures", "Prompt", sans-serif`;
-        function rankFontSize(ctx, preferred, maxWidth){
-            ctx.save();
-            ctx.font=rankFont(preferred);
-            if('fontKerning' in ctx) ctx.fontKerning='none';
-            let widest=0;
-            for(let rank=1;rank<=25;rank++){
-                widest=Math.max(widest,ctx.measureText(String(rank)).width);
-            }
-            ctx.restore();
-            return preferred*Math.min(1,maxWidth/Math.max(1,widest));
+        // CM108 Rank Figures: Prompt-derived outlines, rendered directly for identical digits
+        // even when a browser substitutes fonts or reports different Canvas text metrics.
+        const rankUnitsPerEm = 1000;
+        const rankAdvance = 710;
+        const rankGlyphs = [
+            { left: 23, right: 686, path: new Path2D("M23 349Q23 462 63.5 544.5Q104 627 178.5 670.5Q253 714 354 714Q455 714 530.0 670.5Q605 627 645.5 544.5Q686 462 686 349Q686 236 645.0 154.0Q604 72 529.0 28.5Q454 -15 354 -15Q254 -15 179.5 28.5Q105 72 64.0 154.0Q23 236 23 349ZM475 347Q475 427 444.5 472.5Q414 518 355 518Q295 518 264.5 472.5Q234 427 234 347Q234 267 265.0 222.5Q296 178 354 178Q413 178 444.0 222.5Q475 267 475 347Z") },
+            { left: 182, right: 528, path: new Path2D("M321 477 182 377V571L356 699H528V0H321Z") },
+            { left: 82, right: 627, path: new Path2D("M82 110 179 198Q219 234 239 250Q295 299 324.0 326.5Q353 354 372.0 383.0Q391 412 391 440Q391 475 368.0 496.5Q345 518 293 518Q245 518 195.5 500.0Q146 482 104 450V646Q150 678 213.5 696.0Q277 714 347 714Q427 714 485.5 685.0Q544 656 575.0 605.5Q606 555 606 492Q606 410 573.0 352.5Q540 295 466 229L391 162H627V0H82Z") },
+            { left: 84, right: 626, path: new Path2D("M84 31V189Q185 142 289 142Q415 142 415 210Q415 245 385.5 260.0Q356 275 290 275H188V429H285Q395 429 395 494Q395 525 369.0 541.0Q343 557 296 557Q185 557 96 501V663Q142 687 202.0 700.5Q262 714 325 714Q468 714 537.5 658.0Q607 602 607 502Q607 460 588.5 421.0Q570 382 534 352Q583 326 604.5 288.0Q626 250 626 200Q626 -15 319 -15Q251 -15 189.0 -4.0Q127 7 84 31Z") },
+            { left: 44, right: 666, path: new Path2D("M358 136H44V260L372 699H569V295H666V136H569V0H358ZM389 295V453L272 295Z") },
+            { left: 82, right: 627, path: new Path2D("M82 36V212Q128 181 186.0 164.0Q244 147 295 147Q358 147 386.5 169.0Q415 191 415 230Q415 269 385.0 289.5Q355 310 300 310Q267 310 228.5 303.5Q190 297 162 286L87 329L115 699H582V537H311L304 451Q344 461 393 461Q505 461 566.0 403.5Q627 346 627 236Q627 117 546.0 51.0Q465 -15 305 -15Q243 -15 182.0 -1.5Q121 12 82 36Z") },
+            { left: 56, right: 653, path: new Path2D("M56 312Q56 437 103.0 528.0Q150 619 232.0 666.5Q314 714 418 714Q495 714 555 694V523Q508 550 434 550Q371 550 327.0 518.0Q283 486 272 425Q297 446 339.0 458.5Q381 471 426 471Q529 471 591.0 409.5Q653 348 653 238Q653 166 619.5 109.0Q586 52 519.5 18.5Q453 -15 357 -15Q268 -15 200.0 25.0Q132 65 94.0 139.0Q56 213 56 312ZM444 228Q444 266 420.0 290.5Q396 315 358 315Q322 315 298.0 290.5Q274 266 274 228Q274 191 297.5 166.0Q321 141 358 141Q396 141 420.0 165.0Q444 189 444 228Z") },
+            { left: 98, right: 611, path: new Path2D("M391 537H98V699H611V569L351 0H146Z") },
+            { left: 58, right: 651, path: new Path2D("M58 203Q58 259 82.5 299.5Q107 340 149 361Q115 389 97.5 426.0Q80 463 80 507Q80 605 154.0 659.5Q228 714 355 714Q482 714 555.5 659.5Q629 605 629 507Q629 463 611.5 425.5Q594 388 560 361Q602 340 626.5 299.5Q651 259 651 203Q651 99 570.5 42.0Q490 -15 355 -15Q219 -15 138.5 42.0Q58 99 58 203ZM430 483Q430 515 408.5 536.0Q387 557 355 557Q323 557 301.5 536.0Q280 515 280 483Q280 452 301.5 431.5Q323 411 355 411Q387 411 408.5 431.5Q430 452 430 483ZM441 224Q441 260 416.5 283.5Q392 307 355 307Q318 307 293.0 283.5Q268 260 268 224Q268 187 292.5 164.0Q317 141 355 141Q393 141 417.0 164.0Q441 187 441 224Z") },
+            { left: 56, right: 653, path: new Path2D("M153 4V175Q203 148 274 148Q338 148 383.0 179.5Q428 211 438 272Q414 252 375.0 240.0Q336 228 292 228Q223 228 169.5 256.0Q116 284 86.0 337.5Q56 391 56 465Q56 536 89.5 592.5Q123 649 189.5 681.5Q256 714 351 714Q497 714 575.0 626.5Q653 539 653 386Q653 258 605.5 167.5Q558 77 475.5 31.0Q393 -15 290 -15Q212 -15 153 4ZM437 470Q437 507 413.0 532.0Q389 557 352 557Q314 557 290.0 532.5Q266 508 266 470Q266 432 290.0 407.5Q314 383 352 383Q389 383 413.0 407.0Q437 431 437 470Z") }
+        ];
+
+        function rankFontSize(preferred, maxWidth) {
+            const twoDigitWidth = 2 * rankAdvance * preferred / rankUnitsPerEm;
+            return preferred * Math.min(1, maxWidth / twoDigitWidth);
         }
-        function paintRank(ctx,rank,right,baseline,size){
+
+        function paintRankDigit(ctx, glyph, x, baseline, scale) {
             ctx.save();
-            ctx.font=rankFont(size);
-            if('fontKerning' in ctx) ctx.fontKerning='none';
-            ctx.fillStyle='#647786';
-            ctx.textAlign='right';
-            ctx.textBaseline='alphabetic';
-            // Original Prompt ExtraBold outlines already have the intended heavy weight.
-            // Anchor the units digit in the fixed-width cell. Put the tens digit next to its visible
-            // left edge instead of adding a full second cell. This keeps 11 compact without shifting units.
-            const digits=String(rank),unit=digits.slice(-1);
-            const unitMetrics=ctx.measureText(unit);
-            ctx.fillText(unit,right,baseline);
-            if(digits.length>1){
-                const tens=digits.slice(0,-1),tensMetrics=ctx.measureText(tens);
-                if(Number.isFinite(unitMetrics.actualBoundingBoxLeft)&&Number.isFinite(tensMetrics.actualBoundingBoxRight)){
-                    const tightGap=1.8;
-                    const tensRight=right-unitMetrics.actualBoundingBoxLeft-tightGap-tensMetrics.actualBoundingBoxRight;
-                    ctx.fillText(tens,tensRight,baseline);
-                }else{
-                    ctx.fillText(tens,right-unitMetrics.width,baseline);
-                }
+            ctx.translate(x, baseline);
+            ctx.scale(scale, -scale);
+            ctx.fill(glyph.path);
+            ctx.restore();
+        }
+
+        function paintRank(ctx, rank, right, baseline, size) {
+            const digits = String(rank);
+            const scale = size / rankUnitsPerEm;
+            const unit = rankGlyphs[Number(digits.slice(-1))];
+            const unitX = right - rankAdvance * scale;
+
+            ctx.save();
+            ctx.fillStyle = '#647786';
+            paintRankDigit(ctx, unit, unitX, baseline, scale);
+            if (digits.length > 1) {
+                const tens = rankGlyphs[Number(digits.slice(0, -1))];
+                const unitInkLeft = unitX + unit.left * scale;
+                const tensX = unitInkLeft - 1.8 - tens.right * scale;
+                paintRankDigit(ctx, tens, tensX, baseline, scale);
             }
             ctx.restore();
         }
         function paintRankingList(ctx,data){
             const colX=[40,488],w=432, rowH=55, step=59.3;
             const rowTextSize=35,rankTextSize=30,rankWidth=50;
-            const uniformRankSize=rankFontSize(ctx,rankTextSize,rankWidth);
+            const uniformRankSize=rankFontSize(rankTextSize,rankWidth);
             data.slice(1,25).forEach((item,i)=>{
                 const x=colX[Math.floor(i/12)],y=215+(i%12)*step,cy=y+rowH/2,l=levelFor(item.val),missing=!Number.isFinite(item.val)||item.val<0;
                 fillRound(ctx,x,y,w,rowH,8,'rgba(255,255,255,.97)','#dce3e9');
@@ -2029,23 +2065,64 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     </template>
     <script>
         (() => {
-            const gen = new URLSearchParams(location.search).get('gen');
+            const gen = document.documentElement.dataset.gen;
             if (gen !== '1' && gen !== '2') return;
 
             const label = gen === '1' ? 'GEN 1 • แบบบล็อก' : 'GEN 2 • แบบแถว';
             document.title = 'รายงานค่าฝุ่น จ.เชียงใหม่ | ' + label;
             document.body.className = 'antialiased';
+            document.getElementById('gen-opening-text').textContent = 'กำลังเปิด ' + label;
             document.head.append(document.getElementById('gen' + gen + '-styles').content.cloneNode(true));
 
             const nav = document.getElementById('gen-nav-template').content.cloneNode(true);
             nav.querySelector('#active-generation').textContent = label;
             const content = document.getElementById('gen' + gen + '-markup').content.cloneNode(true);
-            document.getElementById('gen-home').replaceWith(nav, content);
+            const report = document.getElementById('gen-report');
+            report.append(nav, content);
+            document.getElementById('gen-home').remove();
 
-            // Keep the selected report in the top-level document so iOS can share files
-            // directly from the original save buttons.
+            // Tailwind compiles the utility styles after the selected markup is mounted.
+            // Reveal the report only once those styles have actually been applied.
+            const probe = document.createElement('div');
+            probe.className = 'hidden';
+            probe.setAttribute('aria-hidden', 'true');
+            probe.style.position = 'absolute';
+            probe.style.visibility = 'hidden';
+            report.append(probe);
+
+            let finished = false;
+            let frame = 0;
+            const timeout = setTimeout(showLoadError, 15000);
+
+            function showLoadError() {
+                if (finished) return;
+                finished = true;
+                clearTimeout(timeout);
+                cancelAnimationFrame(frame);
+                probe.remove();
+                document.getElementById('gen-opening-spinner').hidden = true;
+                document.getElementById('gen-opening-text').textContent = 'โหลดหน้า ' + label + ' ไม่สำเร็จ';
+                document.getElementById('gen-opening-actions').hidden = false;
+            }
+
+            function waitForStyles() {
+                if (finished) return;
+                const app = document.getElementById('appContainer');
+                if (getComputedStyle(probe).display === 'none' && getComputedStyle(app).display === 'flex') {
+                    finished = true;
+                    clearTimeout(timeout);
+                    probe.remove();
+                    document.documentElement.removeAttribute('data-gen-loading');
+                    return;
+                }
+                frame = requestAnimationFrame(waitForStyles);
+            }
+
+            // Keep both reports in the top-level document for Safari file sharing.
             const tailwind = document.createElement('script');
             tailwind.src = 'https://cdn.tailwindcss.com';
+            tailwind.onload = waitForStyles;
+            tailwind.onerror = showLoadError;
             document.head.append(tailwind);
 
             const appScript = document.createElement('script');
