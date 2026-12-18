@@ -1458,7 +1458,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
         function ensurePromptFonts() {
             if (!promptFontsPromise) {
-                const sample = allDistricts.join(' ') + ' ค่าฝุ่น "เชียงใหม่" 25 อำเภอ ไม่มีข้อมูล อันดับ ค่าฝุ่นสูงสุด เท่ากับ มีผลกระทบต่อสุขภาพ เริ่มมีผลกระทบ ปานกลาง ดี ดีมาก ข้อมูล CMU CCDC 11 ธ.ค. 69 เวลา 14.00 น. #1234567890 µg/m³';
+                const sample = allDistricts.join(' ') + ' ฝุ่น PM2.5 "เชียงใหม่" ไม่มีข้อมูล อันดับ ค่าฝุ่นสูงสุด เท่ากับ มีผลกระทบต่อสุขภาพ เริ่มมีผลกระทบ ปานกลาง ดี ดีมาก ข้อมูล CMU CCDC 11 ธ.ค. 69 เวลา 14.00 น. #1234567890 µg/m³';
                 promptFontsPromise = (async () => {
                     if (!document.fonts || !document.fonts.load) throw new Error('เบราว์เซอร์ไม่รองรับการโหลดฟอนต์');
                     const loaded = await Promise.all([600, 700, 800].map(w =>
@@ -1607,32 +1607,77 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             }
             ctx.restore();
         }
-        // Original logo occupies x=39..176, y=38..176. Keep the whole header and hero to its right.
-        function headerArea(framed){return framed?{center:480,width:600}:{center:480,width:880};}
+        // GEN 2 has exactly two headline rows: title, then rank 1 with date at the far right.
+        function headerDateLayout(ctx,dateText){
+            const shownDate=String(dateText||'ไม่พบเวลาอัปเดต').trim();
+            // Keep the stored date string unchanged; split only its visible representation.
+            const split=shownDate.match(/^(.+?)\s*(เวลา\s*.+)$/);
+            const timeWithoutLabel=split?null:shownDate.match(/^(.+?)\s+(\d{1,2}[.:]\d{2}(?:\s*น\.?)?)$/);
+            const lines=split?[split[1].trim(),split[2].trim()]
+                :timeWithoutLabel?[timeWithoutLabel[1].trim(),'เวลา '+timeWithoutLabel[2].trim()]
+                :[shownDate];
+            const sizes=lines.length===2?[25,24]:[25];
+            ctx.save();
+            let widest=0;
+            lines.forEach((line,i)=>{
+                ctx.font=`700 ${sizes[i]}px "Prompt", sans-serif`;
+                widest=Math.max(widest,ctx.measureText(line).width);
+            });
+            const width=Math.min(205,Math.max(118,widest+24));
+            ctx.restore();
+            const right=920;
+            return {lines,sizes,width,left:right-width,right,center:right-width/2};
+        }
         function paintHeader(ctx,dateText,framed) {
-            // Single line, optically balanced against the logo, with more vertical breathing room.
-            const center=framed?500:480, title='ค่าฝุ่น "เชียงใหม่" 25 อำเภอ';
-            const titleWidth=framed?690:880, squeeze=0.90;
+            // Center the combined logo/headline band: the text occupies the space to the right of the logo.
+            // Similar font sizes and a shared alphabetic baseline prevent the uneven first-row appearance.
+            const headlineCenter=framed?542:480, headlineWidth=framed?752:880;
+            const baseline=116;
+            const pieces=[
+                {text:'ฝุ่น',size:92},
+                {text:'PM2.5',size:100},
+                {text:'"เชียงใหม่"',size:92}
+            ];
+            const gap=13;
             ctx.save();
-            let titleSize=96;
-            ctx.font=`800 ${titleSize}px "Prompt", sans-serif`;
-            const tm=ctx.measureText(title);
-            const inkHeight=tm.actualBoundingBoxAscent+tm.actualBoundingBoxDescent;
-            titleSize*=Math.min(1,titleWidth/Math.max(1,tm.width*squeeze),
-                Number.isFinite(inkHeight)&&inkHeight>0?76/inkHeight:1);
-            ctx.translate(center,85);ctx.scale(squeeze,1);
-            paintCenteredText(ctx,title,0,0,titleSize,800,framed?'#ffffff':'#142d40',titleWidth/squeeze,framed?'dark':null);
+            ctx.textAlign='left';ctx.textBaseline='alphabetic';
+            const fontFor=n=>`800 ${n}px "Prompt", sans-serif`;
+            let maxAscent=0;
+            for(const piece of pieces){
+                ctx.font=fontFor(piece.size);
+                const metrics=ctx.measureText(piece.text);
+                piece.width=metrics.width;
+                maxAscent=Math.max(maxAscent,Number.isFinite(metrics.actualBoundingBoxAscent)&&metrics.actualBoundingBoxAscent>0
+                    ?metrics.actualBoundingBoxAscent:piece.size*.78);
+            }
+            const total=pieces.reduce((sum,piece)=>sum+piece.width,0)+gap*(pieces.length-1);
+            const squeeze=Math.min(1,headlineWidth/Math.max(1,total));
+            ctx.translate(headlineCenter,0);ctx.scale(squeeze,1);
+            let x=-total/2;
+            const rgb=framed?'255,255,255':'20,45,64';
+            const fade=ctx.createLinearGradient(0,baseline-maxAscent,0,baseline+4);
+            for(const [position,opacity] of [[0,1],[.45,1],[.65,.93],[.82,.66],[1,.35]])
+                fade.addColorStop(position,`rgba(${rgb},${opacity})`);
+            ctx.fillStyle=fade;
+            if(framed){
+                ctx.shadowColor='rgba(0,0,0,.52)';
+                ctx.shadowBlur=4;
+                ctx.shadowOffsetY=1.6;
+            }
+            for(const piece of pieces){
+                ctx.font=fontFor(piece.size);
+                ctx.fillText(piece.text,x,baseline);
+                x+=piece.width+gap;
+            }
             ctx.restore();
-            // Date sits just beneath the right edge of the headline, above the centered hero.
-            const shownDate=dateText||'ไม่พบเวลาอัปเดต';
-            ctx.save();
-            ctx.font='700 21px "Prompt", sans-serif';
-            const dateW=Math.min(325,Math.max(110,ctx.measureText(shownDate).width+26));
-            const right=center+titleWidth/2;
-            const dateCenter=right-dateW/2;
-            fillRound(ctx,right-dateW,117,dateW,28,14,'#00a8d7');
-            paintCenteredText(ctx,shownDate,dateCenter,131,21,700,'#ffffff',dateW-22,'dark');
-            ctx.restore();
+
+            // Compact date and time lines at the far right leave the main card more horizontal room.
+            const date=headerDateLayout(ctx,dateText), dateH=date.lines.length===2?56:36, dateY=180-dateH/2;
+            fillRound(ctx,date.left,dateY,date.width,dateH,10,framed?'#0079be':'#008fc6');
+            date.lines.forEach((line,i)=>{
+                const y=date.lines.length===2?(i===0?166.5:193.5):180;
+                paintCenteredText(ctx,line,date.center,y,date.sizes[i],700,'#ffffff',date.width-18,'dark');
+            });
         }
         function fitTextWidth(ctx,text,size,weight,limit,maxInkHeight=Infinity){
             ctx.save();
@@ -1650,7 +1695,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             const l=levelFor(first.val);
             const ties=missing?[]:data.slice(1).filter(d=>d.val===first.val).map(d=>d.name);
             const tieLabel=ties.length<=3?'เท่ากับ อ.'+ties.join(' · อ.'):'ค่าฝุ่นเท่ากันอีก '+ties.length+' อำเภอ (ดูอันดับถัดไป)';
-            const maxCard=framed?640:880, center=480, cardY=153, cardH=ties.length?58:54;
+            const date=headerDateLayout(ctx,dateText);
+            const cardRight=date.left-14, cardLeft=40;
+            // Use the available left-hand area before scaling the rank content.
+            const maxCard=cardRight-cardLeft, cardY=153, cardH=ties.length?58:54;
             const badgeW=106,gap=13;
             const name=fitTextWidth(ctx,first.name,43,800,312,ties.length?32:42);
             const value=fitTextWidth(ctx,first.val,53,800,156,ties.length?33:44);
@@ -1658,6 +1706,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             const total=badgeW+gap+name.width+gap+value.width+8+unit.width;
             const tie=fitTextWidth(ctx,tieLabel,12,600,maxCard-36);
             const cardW=Math.min(maxCard,missing?290:Math.max(total,ties.length?tie.width:0)+40);
+            // Keep the preferred center (480). Shift left only as much as the date requires.
+            const center=Math.min(480,cardRight-cardW/2);
             const start=center-cardW/2;
             ctx.save();
             // Same vivid AQI color as the value chips; a clean white keyline and dark drop shadow separate the hero from the sky.
